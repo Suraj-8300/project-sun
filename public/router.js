@@ -161,6 +161,24 @@ function safeHref(value) {
 }
 
 const PROJECT_DETAILS = {
+  'ReelPublisher': {
+    category: 'AI MEDIA AUTOMATION',
+    summary: 'Autonomous AI Instagram Reels generator and direct Meta Graph API publisher with 1-click video creation and safe-zone compliance.',
+    initials: 'RP',
+    image: '/projects/reelpublisher/preview.webp',
+    imageAlt: 'ReelPublisher autonomous AI Instagram Reels studio',
+    href: '/projects/reelpublisher',
+    action: 'Launch Studio'
+  },
+  'Automated Reel Publisher': {
+    category: 'AI MEDIA AUTOMATION',
+    summary: 'Autonomous AI Instagram Reels generator and direct Meta Graph API publisher with 1-click video creation and safe-zone compliance.',
+    initials: 'RP',
+    image: '/projects/reelpublisher/preview.webp',
+    imageAlt: 'ReelPublisher autonomous AI Instagram Reels studio',
+    href: '/projects/reelpublisher',
+    action: 'Launch Studio'
+  },
   'V-NEURON': {
     category: 'URBAN MOBILITY',
     summary: 'A multimodal routing console for Nagpur, bringing roads, metro, and walking legs into one journey.',

@@ -11,7 +11,17 @@
       "previewImage": "../04Fyp/V-NEURON-X/static/preview.webp",
       "githubUrl": "https://github.com/Suraj-8300",
       "liveUrl": "/projects/vneuron"
+    },
+    {
+      "name": "ReelPublisher",
+      "slug": "reelpublisher",
+      "sourceDir": "../ReelPublisher/static",
+      "template": "../ReelPublisher/templates/index.html",
+      "targetDir": "./public/projects/reelpublisher",
+      "apiBaseUrl": "https://surajdhere-reelpublisher.hf.space",
+      "previewImage": "../ReelPublisher/static/preview.webp",
+      "githubUrl": "https://github.com/Suraj-8300/AutomatedReelPublisher",
+      "liveUrl": "/projects/reelpublisher"
     }
   ]
 }
-
