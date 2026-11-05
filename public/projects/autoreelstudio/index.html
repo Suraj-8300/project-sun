@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AutoReelStudio — Autonomous AI Video Generator & Meta Reels Publisher</title>
+    <link rel="stylesheet" href="./style.css">
+
+    <!-- Injected by Portfolio Sync Pipeline -->
+    <script>
+      window.PROJECT_CONFIG = {
+        name: "AutoReelStudio",
+        slug: "autoreelstudio",
+        apiBaseUrl: "https://surajdhere-reelpublisher.hf.space"
+      };
+    </script>
+</head>
+<body>
+    <div class="wrapper">
+        <!-- Top Navigation & Brand Header -->
+        <header class="header">
+            <div class="brand-row">
+                <div class="logo-box">
+                    <span class="logo-icon">⚡</span>
+                    <div>
+                        <h1>AutoReelStudio</h1>
+                        <p class="subtitle">Autonomous AI Video Studio (ReelMakerAI) & Direct Meta Graph API Publisher (ReelPublisher)</p>
+                    </div>
+                </div>
+                <div class="header-pills">
+                    <!-- Storage & Cache Monitor -->
+                    <div class="storage-pill" id="storagePill" title="Temporary render clips & audio cache">
+                        <span class="storage-icon">💾</span>
+                        <span id="cacheUsageText">Cache: 0 MB</span>
+                        <button class="btn-clean-cache" onclick="clearCacheStorage()" title="Clear temporary cache files">🧹 Clean</button>
+                    </div>
+
+                    <!-- Live Meta Account Status Card -->
+                    <div class="account-pill" id="accountStatusPill">
+                        <div class="status-dot online"></div>
+                        <div class="account-details">
+                            <span class="account-handle" id="igHandle">@sun_27417</span>
+                            <span class="account-quota" id="igQuota">Meta Quota: 100/100 remaining</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Workspace Container -->
+        <div class="workspace-grid">
+            <!-- Left Column: Controls & Prompt Generator -->
+            <section class="card control-panel">
+                <div class="section-title">
+                    <span>1. Creative Strategy & Storyboard</span>
+                    <span class="badge badge-accent">Intelligent Engine</span>
+                </div>
+
+                <!-- Top Studio Mode Switcher -->
+                <div class="studio-type-switcher">
+                    <button type="button" class="studio-btn active" id="btnStudioStandard" onclick="switchStudioMode('standard')">
+                        <span>⚡ Standard Reels Studio</span>
+                    </button>
+                    <button type="button" class="studio-btn" id="btnStudioAnimal" onclick="switchStudioMode('animal')">
+                        <span>🐾 Animal & Character Story Studio</span>
+                    </button>
+                </div>
+
+                <!-- ================= STANDARD STUDIO CONTROLS ================= -->
+                <div id="standardStudioSection">
+                    <!-- Generation Mode -->
+                    <div class="form-row">
+                        <div class="form-group col-half">
+                            <label for="modeSelect">Generation Mode</label>
+                            <select id="modeSelect">
+                                <option value="balanced" selected>⚖️ Balanced (Multi-Genre Rotation)</option>
+                                <option value="comedy">😂 Comedy Mode (Humor & Memes)</option>
+                                <option value="educational">🔬 Educational Mode (Science & Facts)</option>
+                                <option value="story">📖 Story Mode (Narratives & Fiction)</option>
+                                <option value="cinematic">🎬 Cinematic Mode (Action & Edits)</option>
+                                <option value="surprise">🎲 Surprise Mode (Unexpected Formats)</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group col-half">
+                            <label for="genreSelect">Content Genre</label>
+                            <select id="genreSelect" onchange="rollIdea()">
+                                <option value="RANDOM">🎲 Any / Autonomous Creative Choice</option>
+                                <option value="comedy">😂 Funny & Comedy Reels</option>
+                                <option value="meme">💀 Meme Reels & POV Tropes</option>
+                                <option value="science">🔬 Scientific & Educational</option>
+                                <option value="mysteries">🔍 Interesting Facts & Mysteries</option>
+                                <option value="informative">💡 Serious & Informative</option>
+                                <option value="emotional">✨ Emotional & Motivational</option>
+                                <option value="storytelling">📖 Storytelling & Narratives</option>
+                                <option value="animation">🎨 Animated Cartoons & Motion Comics</option>
+                                <option value="cinematic">🎬 Movie Edits & Action Scenes</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Idea & Topic Strategy</label>
+                        <div class="idea-mode-tabs">
+                            <button type="button" class="btn-tab active" id="tabAutoIdea" onclick="setIdeaMode('auto')">✨ Autonomous (Engine Invents Idea)</button>
+                            <button type="button" class="btn-tab" id="tabCustomIdea" onclick="setIdeaMode('custom')">✍️ Custom Topic / My Prompt</button>
+                        </div>
+                        <div class="input-with-action">
+                            <input type="text" id="promptInput" placeholder="Leave empty for infinite autonomous creation, or click '🎲 Roll Fresh Idea'...">
+                            <button class="btn-secondary" id="btnRollTopic" onclick="rollIdea()" title="Generate Random Creative Topic">🎲 Roll Fresh Idea</button>
+                        </div>
+                        <p id="ideaModeHint" style="font-size: 0.76rem; color: var(--text-muted); margin-top: 6px;">
+                            💡 <strong>Autonomous Mode:</strong> The engine automatically invents an original, non-repeating concept for you.
+                        </p>
+                    </div>
+                </div>
+
+                <!-- ================= ANIMAL & CHARACTER STORY STUDIO ================= -->
+                <div id="animalStudioSection" style="display: none;">
+                    <div class="form-row">
+                        <div class="form-group col-half">
+                            <label for="animalSpeciesSelect">🐾 Hero Animal Character</label>
+                            <select id="animalSpeciesSelect" onchange="onAnimalOptionChange()">
+                                <option value="RANDOM">🎲 Any / Autonomous Animal Pick</option>
+                                <option value="kitten" selected>🐱 Kitten / Baby Cat</option>
+                                <option value="puppy">🐶 Puppy / Golden Retriever</option>
+                                <option value="rabbit">🐰 Mini Bunny / Lop Rabbit</option>
+                                <option value="capybara">🦫 Zen Capybara</option>
+                                <option value="panda">🐼 Baby Giant Panda</option>
+                                <option value="red_panda">🦊 Fluffy Red Panda</option>
+                                <option value="duckling">🐥 Yellow Duckling</option>
+                                <option value="otter">🦦 Playful River Otter</option>
+                                <option value="raccoon">🦝 Clever Bandit Raccoon</option>
+                                <option value="fox">🦊 Crimson Baby Fox</option>
+                                <option value="hamster">🐹 Fluffy Dwarf Hamster</option>
+                                <option value="penguin">🐧 Baby Emperor Penguin</option>
+                                <option value="squirrel">🐿️ Curious Acorn Squirrel</option>
+                                <option value="bear_cub">🐻 Tiny Brown Bear Cub</option>
+                                <option value="hedgehog">🦔 Pygmy Hedgehog</option>
+                                <option value="baby_lion">🦁 Royal Baby Lion Cub</option>
+                                <option value="baby_tiger">🐯 Striped Baby Tiger</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group col-half" style="display: flex; flex-direction: column; justify-content: flex-end;">
+                            <label class="duo-checkbox-row" title="Feature an unusual best-friends animal pair">
+                                <input type="checkbox" id="animalDuoCheckbox" onchange="onAnimalOptionChange()">
+                                <span>🤝 Unusual Animal Duo Mode</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group col-half">
+                            <label for="animalStyleSelect">🎨 Visual Filmmaking Style</label>
+                            <select id="animalStyleSelect" onchange="onAnimalOptionChange()">
+                                <option value="pixar_3d" selected>🎬 Pixar 3D Animation (Glossy Eyes & Warm Rim)</option>
+                                <option value="photorealistic">📸 Photorealistic (Nat Geo 8K Fur & Macro)</option>
+                                <option value="cartoon_2d">🎨 2D Hand-Drawn (Studio Ghibli Whimsical)</option>
+                                <option value="anime">🌸 Anime Aesthetic (Makoto Shinkai Skies)</option>
+                                <option value="stop_motion">🧶 Handcrafted Stop-Motion (Felt & Clay)</option>
+                                <option value="fantasy_world">✨ Fantasy & Magical World (Glowing Flora)</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group col-half">
+                            <label for="animalGenreSelect">🎭 Story Narrative Type</label>
+                            <select id="animalGenreSelect" onchange="onAnimalOptionChange()">
+                                <option value="cute" selected>💖 Cute & Heartwarming Friendship</option>
+                                <option value="funny">😂 Funny & Kitchen Chaos</option>
+                                <option value="adventure">🗺️ Tiny Epic Adventure</option>
+                                <option value="emotional">🥺 Emotional & Wholesome</option>
+                                <option value="unexpected_funny">🤪 Unexpected & Quirky</option>
+                                <option value="educational">🌿 Educational Nature Story</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="animalActivitySelect">🛠️ Human-Like Animal Activity</label>
+                        <select id="animalActivitySelect" onchange="onAnimalOptionChange()">
+                            <option value="RANDOM">🎲 Autonomous Activity Match</option>
+                            <option value="baking_pancakes" selected>🥞 Baking Breakfast Pancakes</option>
+                            <option value="running_bakery">🥐 Opening a Tiny Village Bakery</option>
+                            <option value="camping_adventure">⛺ Camping Under the Stars</option>
+                            <option value="driving_mini_car">🚗 Cruising in a Miniature Toy Car</option>
+                            <option value="birthday_surprise">🎂 Preparing a Surprise Birthday Party</option>
+                            <option value="secret_garden_quest">🗝️ Discovering a Mysterious Secret Door</option>
+                            <option value="tiny_office_day">💼 Working at a Matchbox-Sized Office</option>
+                            <option value="rescue_and_friendship">☔ Rescuing a Lost Friend in the Rain</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label>🐾 Story Premise / Custom Idea</label>
+                        <div class="input-with-action">
+                            <input type="text" id="animalPromptInput" placeholder="Leave empty for autonomous creative story, or specify your custom concept...">
+                            <button class="btn-secondary" id="btnRollAnimalStory" onclick="rollAnimalStory()" title="Roll Character & Storyline Concept">🎲 Roll Animal Story</button>
+                        </div>
+                    </div>
+
+                    <!-- Live Character Profile & Narrative Preview Card -->
+                    <div id="characterPreviewCard" class="character-preview-card" style="display: none;">
+                        <div class="character-card-header">
+                            <span class="character-card-title" id="charCardTitle">🐾 Hero Character Sheet</span>
+                            <span class="badge badge-accent" id="charStyleBadge">Pixar 3D</span>
+                        </div>
+                        <div class="character-details-grid" id="charDetailsGrid">
+                            <!-- Populated by JS -->
+                        </div>
+                        <div class="story-scenes-preview" id="charScenesPreview">
+                            <!-- Populated by JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group col-half">
+                        <label>Target Duration</label>
+                        <div class="duration-grid">
+                            <label class="duration-chip">
+                                <input type="radio" name="duration" value="10">
+                                <span>10s</span>
+                            </label>
+                            <label class="duration-chip">
+                                <input type="radio" name="duration" value="15" checked>
+                                <span>15s</span>
+                            </label>
+                            <label class="duration-chip">
+                                <input type="radio" name="duration" value="30">
+                                <span>30s</span>
+                            </label>
+                            <label class="duration-chip">
+                                <input type="radio" name="duration" value="60">
+                                <span>60s</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="form-group col-half">
+                        <label for="captionStyleSelect">Caption & Typography Style</label>
+                        <select id="captionStyleSelect">
+                            <option value="karaoke" selected>⚡ Karaoke (Word-by-Word Active Pop)</option>
+                            <option value="high_impact">🔥 High Impact (1-2 Word Rapid Flash)</option>
+                            <option value="clean_minimal">✨ Clean Minimal (Understated Subtitles)</option>
+                            <option value="cinematic">🎬 Cinematic (Documentary Wide-Track)</option>
+                            <option value="dynamic_phrase">💬 Dynamic Phrase (Natural Clauses)</option>
+                            <option value="meme">💀 Meme Style (Classic Bold Upper)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group col-half">
+                        <label for="voiceSelect">Neural Voice Actor</label>
+                        <select id="voiceSelect">
+                            <option value="AUTO" selected>🤖 Auto-Genre Selection</option>
+                            <option value="en-US-ChristopherNeural">Christopher (Energetic & Viral)</option>
+                            <option value="en-US-GuyNeural">Guy (Authoritative & Deep Mystery)</option>
+                            <option value="en-US-JennyNeural">Jenny (Expressive & Engaging Female)</option>
+                            <option value="en-US-AvaNeural">Ava (Conversational Storyteller)</option>
+                            <option value="en-US-AndrewNeural">Andrew (Charismatic & Deep Male)</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group col-half">
+                        <label for="musicSelect">Soundtrack & SFX Style</label>
+                        <select id="musicSelect">
+                            <option value="AUTO" selected>🤖 Auto-Genre Selection</option>
+                            <option value="comedy_bounce">Comedy Bounce (Playful & Upbeat)</option>
+                            <option value="cyber_pulse">Cyber Pulse (Punchy Synthwave)</option>
+                            <option value="deep_mystery">Deep Mystery (Dark Drone & Swells)</option>
+                            <option value="cinematic_drive">Cinematic Drive (Suspense & Tension)</option>
+                            <option value="emotional_piano">Emotional Piano (Melancholic & Warm)</option>
+                            <option value="action_hybrid">Action Hybrid (Sub-bass & Driving Hits)</option>
+                            <option value="curiosity_lofi">Curiosity Lo-Fi (Warm Minor Chords)</option>
+                            <option value="horror_tension">Horror Tension (Dissonant Drone)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group col-half">
+                        <label for="seedInput">Creative Seed (Optional Reproducibility)</label>
+                        <input type="number" id="seedInput" placeholder="e.g. 482910 (or empty for random)">
+                    </div>
+
+                    <div class="form-group col-half">
+                        <label for="publishMode">Instagram Publish Mode</label>
+                        <select id="publishMode">
+                            <option value="live" selected>🔴 Live Publish (Post to @sun_27417)</option>
+                            <option value="dry_run">🧪 Dry-Run Test (Simulate Meta API)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Action Button Matrix -->
+                <div class="action-matrix">
+                    <!-- Primary 1-Click Hero Button -->
+                    <button class="btn-hero" id="btnOneClick" onclick="triggerOneClickPublish()">
+                        <span class="btn-icon">⚡</span>
+                        <div class="btn-text">
+                            <span class="btn-main">1-Click Generate & Publish to Instagram</span>
+                            <span class="btn-sub">Auto-synthesize video, normalize to 9:16 specs & post live to Reels</span>
+                        </div>
+                    </button>
+
+                    <div class="secondary-actions">
+                        <!-- Generate Video Only -->
+                        <button class="btn-action" id="btnGenerateOnly" onclick="triggerGenerateDraft()">
+                            <span>🎬 Generate Video Only (Draft / Preview)</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Live Status & Progress Box -->
+                <div id="statusBox" class="status-container" style="display: none;">
+                    <div class="status-header">
+                        <div class="spinner" id="statusSpinner"></div>
+                        <span id="statusTitle">Processing Pipeline...</span>
+                    </div>
+                    <p id="statusMessage" class="status-details">Starting engine...</p>
+                    <div class="progress-bar-bg" id="progressBarBg">
+                        <div class="progress-bar-fill" id="progressBar"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Right Column: Interactive Reel Preview & Inspector -->
+            <section class="card preview-panel">
+                <div class="section-title">
+                    <span>2. Reel Inspection & Player</span>
+                    <span id="videoStatusBadge" class="badge badge-dim">No Video</span>
+                </div>
+
+                <div class="phone-frame">
+                    <div class="empty-state" id="emptyPreview">
+                        <div class="empty-icon">📱</div>
+                        <h3>9:16 Vertical Reel Player</h3>
+                        <p>Generate a video to preview full-screen Instagram-native visuals, synchronized captions, and procedural audio.</p>
+                    </div>
+                    <video id="mainVideoPlayer" controls playsinline style="display: none;"></video>
+                    <!-- Safe Zone Overlay Canvas/Layer -->
+                    <div id="safeZoneOverlay" class="safe-zone-overlay" style="display: none;">
+                        <div class="danger-zone danger-top">
+                            <span>Top 220px (Meta Header / Back / Camera)</span>
+                        </div>
+                        <div class="safe-zone-guide">
+                            <span>Safe Content Area (1080 x 1320)</span>
+                        </div>
+                        <div class="danger-zone danger-bottom">
+                            <span>Bottom 380px (Meta Caption / Audio / Actions)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Video Controls & Inspector Buttons -->
+                <div class="preview-actions" id="previewActions" style="display: none;">
+                    <button class="btn-publish-direct" id="btnPublishActive" onclick="publishActiveVideo()">
+                        <span>📲 Publish This Reel to Instagram</span>
+                    </button>
+
+                    <div class="tool-row">
+                        <button class="btn-tool" onclick="toggleSafeZoneOverlay()">
+                            <span id="safeZoneBtnText">📐 Toggle Safe Zones</span>
+                        </button>
+                        <button class="btn-tool" onclick="inspectActiveVideo()">
+                            <span>🔍 Audit Specs & QC</span>
+                        </button>
+                        <a id="btnDownloadActive" class="btn-tool" download="reel.mp4">
+                            <span>⬇️ Download</span>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Spec & QC Inspection Drawer -->
+                <div id="specAuditDrawer" class="spec-drawer" style="display: none;">
+                    <div class="spec-drawer-header">
+                        <h4>📊 Quality Control & Technical Audit</h4>
+                        <button class="btn-close-drawer" onclick="closeSpecAudit()">✕</button>
+                    </div>
+                    <div id="specAuditContent" class="spec-audit-grid">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- Section 3: Generated Video Gallery -->
+        <section class="card gallery-section">
+            <div class="gallery-title-row">
+                <div class="section-title">
+                    <span>🎬 Reel Archive & Draft Library</span>
+                    <span class="count-pill" id="galleryCount">0 videos</span>
+                </div>
+                <button class="btn-secondary" onclick="loadGallery()">🔄 Refresh Archive</button>
+            </div>
+
+            <div class="gallery-grid" id="galleryGrid">
+                <!-- Video cards rendered by JS -->
+            </div>
+        </section>
+    </div>
+
+    <!-- Inspector Modal for Gallery Items -->
+    <div id="inspectModal" class="modal-backdrop" style="display: none;">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="modalVideoTitle">Reel Technical & QC Audit</h3>
+                <button class="btn-close-modal" onclick="closeInspectModal()">✕</button>
+            </div>
+            <div class="modal-body" id="modalAuditBody">
+                <p>Auditing video container...</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="./main.js"></script>
+</body>
+</html>

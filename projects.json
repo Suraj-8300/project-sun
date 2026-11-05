@@ -13,13 +13,24 @@
       "liveUrl": "/projects/vneuron"
     },
     {
+      "name": "AutoReelStudio",
+      "slug": "autoreelstudio",
+      "sourceDir": "../AutoReelStudio/static",
+      "template": "../AutoReelStudio/templates/index.html",
+      "targetDir": "./public/projects/autoreelstudio",
+      "apiBaseUrl": "https://surajdhere-reelpublisher.hf.space",
+      "previewImage": "../AutoReelStudio/static/preview.webp",
+      "githubUrl": "https://github.com/Suraj-8300/AutomatedReelPublisher",
+      "liveUrl": "/projects/autoreelstudio"
+    },
+    {
       "name": "ReelPublisher",
       "slug": "reelpublisher",
-      "sourceDir": "../ReelPublisher/static",
-      "template": "../ReelPublisher/templates/index.html",
+      "sourceDir": "../AutoReelStudio/static",
+      "template": "../AutoReelStudio/templates/index.html",
       "targetDir": "./public/projects/reelpublisher",
       "apiBaseUrl": "https://surajdhere-reelpublisher.hf.space",
-      "previewImage": "../ReelPublisher/static/preview.webp",
+      "previewImage": "../AutoReelStudio/static/preview.webp",
       "githubUrl": "https://github.com/Suraj-8300/AutomatedReelPublisher",
       "liveUrl": "/projects/reelpublisher"
     }

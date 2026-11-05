@@ -161,6 +161,24 @@ function safeHref(value) {
 }
 
 const PROJECT_DETAILS = {
+  'AutoReelStudio': {
+    category: 'AI MEDIA AUTOMATION',
+    summary: 'Autonomous AI Instagram Reels studio and direct Meta Graph API publisher, unifying ReelMakerAI video synthesis and ReelPublisher automated distribution.',
+    initials: 'AS',
+    image: '/projects/autoreelstudio/preview.webp',
+    imageAlt: 'AutoReelStudio autonomous AI Instagram Reels studio',
+    href: '/projects/autoreelstudio',
+    action: 'Launch Studio'
+  },
+  'AutoReel Studio': {
+    category: 'AI MEDIA AUTOMATION',
+    summary: 'Autonomous AI Instagram Reels studio and direct Meta Graph API publisher, unifying ReelMakerAI video synthesis and ReelPublisher automated distribution.',
+    initials: 'AS',
+    image: '/projects/autoreelstudio/preview.webp',
+    imageAlt: 'AutoReelStudio autonomous AI Instagram Reels studio',
+    href: '/projects/autoreelstudio',
+    action: 'Launch Studio'
+  },
   'ReelPublisher': {
     category: 'AI MEDIA AUTOMATION',
     summary: 'Autonomous AI Instagram Reels generator and direct Meta Graph API publisher with 1-click video creation and safe-zone compliance.',
