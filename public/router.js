@@ -1454,10 +1454,10 @@ function renderProfileTab(pane, settings) {
 
       <div class="admin-section-divider">// 04: Contact Info</div>
       <label for="profile-contact-email-input">Contact Email Address</label>
-      <input id="profile-contact-email-input" type="email" maxlength="120" placeholder="e.g. surajdhere8300@gmail.com" />
+      <input id="profile-contact-email-input" type="email" maxlength="120" placeholder="e.g. your-email@gmail.com (kept private)" />
 
       <label for="profile-contact-coordinate-input">Coordinates Stamp</label>
-      <input id="profile-contact-coordinate-input" type="text" maxlength="80" placeholder="e.g. 21.1458° N / 79.0882° E" />
+      <input id="profile-contact-coordinate-input" type="text" maxlength="80" placeholder="e.g. 21.1498° N / 79.0806° E" />
 
       <div class="admin-form-actions">
         <button type="submit" class="admin-btn primary" id="save-profile-btn">Save Profile</button>

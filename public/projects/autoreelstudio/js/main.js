@@ -21,8 +21,10 @@ async function initApp() {
         fetchYouTubeStatus(),
         fetchQuota(),
         fetchIdeaBuffer(),
+        fetchUniverseStatus(),
         fetchPublishingQueue(),
-        fetchRecentlyPublished()
+        fetchRecentlyPublished(),
+        fetchGeminiStatus()
     ]);
 
     // Live sync polling every 10 seconds
@@ -80,11 +82,16 @@ async function triggerPublishNow() {
         }
 
         if (data.success) {
-            let msg = '🎉 Reel published successfully!';
-            if (data.receipts && data.receipts.youtube && data.receipts.youtube.shorts_url) {
-                msg += ` YouTube Short: ${data.receipts.youtube.shorts_url}`;
+            if (data.partial) {
+                const igErr = data.errors?.instagram || 'Meta API access blocked';
+                showSnackbar(`⚠️ Published to YouTube, but Instagram failed: ${igErr}`, 'error');
+            } else {
+                let msg = '🎉 Reel published successfully to Instagram & YouTube!';
+                if (data.receipts && data.receipts.youtube && data.receipts.youtube.shorts_url) {
+                    msg += ` YouTube Short: ${data.receipts.youtube.shorts_url}`;
+                }
+                showSnackbar(msg, 'success');
             }
-            showSnackbar(msg, 'success');
             
             await Promise.all([
                 fetchPublishingQueue(),
@@ -145,14 +152,19 @@ async function uploadQueueItemNow(itemId) {
         });
         const data = await res.json();
         if (data.success) {
-            showSnackbar('🎉 Reel published live!', 'success');
+            if (data.partial) {
+                const igErr = data.errors?.instagram || 'Meta API access blocked';
+                showSnackbar(`⚠️ Published to YouTube, but Instagram failed: ${igErr}`, 'error');
+            } else {
+                showSnackbar('🎉 Reel published live to Instagram & YouTube!', 'success');
+            }
             await Promise.all([
                 fetchPublishingQueue(),
                 fetchRecentlyPublished(),
                 fetchQuota()
             ]);
         } else {
-            showSnackbar(`⚠️ Upload error: ${data.error || 'Failed'}`, 'error');
+            showSnackbar(`⚠️ Upload error: ${data.error || 'Failed to upload'}`, 'error');
         }
     } catch (err) {
         showSnackbar(`❌ Error: ${err.message}`, 'error');
@@ -160,24 +172,48 @@ async function uploadQueueItemNow(itemId) {
 }
 
 /**
- * Cancel Item in Queue
+ * Remove Item from Queue and Disk
  */
-async function cancelQueueItem(itemId) {
-    if (!confirm('Remove this video from the scheduled publishing queue?')) return;
+async function removeQueueItem(itemId, itemTitle) {
+    const titleText = itemTitle ? `"${itemTitle}"` : 'this reel';
+    if (!confirm(`Are you sure you want to remove ${titleText} from the publishing queue?\n\nThis will delete the generated video file from disk and clear its scheduled slot.`)) return;
+
     try {
-        const res = await fetch(`${API_BASE}/api/publishing-queue/cancel`, {
+        showSnackbar(`Removing ${titleText}...`, 'info');
+        const res = await fetch(`${API_BASE}/api/publishing-queue/remove`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: itemId })
+            body: JSON.stringify({ id: itemId, delete_file: true })
         });
         const data = await res.json();
         if (data.success) {
-            showSnackbar('Item removed from queue', 'info');
+            showSnackbar(`🗑️ Reel removed from queue: ${data.title || ''}`, 'success');
             await fetchPublishingQueue();
+        } else {
+            showSnackbar(`Failed to remove reel: ${data.error || 'Unknown error'}`, 'error');
         }
     } catch (err) {
         showSnackbar(`Error: ${err.message}`, 'error');
     }
+}
+
+// Backward-compatible alias
+async function cancelQueueItem(itemId) {
+    const item = allKnownItems.get(itemId);
+    return removeQueueItem(itemId, item ? item.title : '');
+}
+
+// Global preview item registry
+let allKnownItems = new Map();
+let currentPreviewItem = null;
+
+function trackItems(items) {
+    if (!Array.isArray(items)) return;
+    items.forEach(itm => {
+        if (itm && itm.id) {
+            allKnownItems.set(itm.id, itm);
+        }
+    });
 }
 
 /**
@@ -188,6 +224,8 @@ async function fetchPublishingQueue() {
         const res = await fetch(`${API_BASE}/api/publishing-queue`);
         if (!res.ok) return;
         const data = await res.json();
+
+        trackItems(data.queue || []);
 
         const queue = (data.queue || []).filter(item => item.status === 'scheduled' || item.status === 'pending');
         queueItems = queue;
@@ -217,7 +255,7 @@ async function fetchPublishingQueue() {
 }
 
 /**
- * Render Queue List
+ * Render Queue List (Interactive Click-to-Play Web Video Preview)
  */
 function renderQueueList(items) {
     const list = document.getElementById('queueList');
@@ -240,26 +278,38 @@ function renderQueueList(items) {
         const hasYt = platforms.includes('youtube');
 
         return `
-            <div class="md3-item-row">
+            <div class="md3-item-row" onclick="openVideoPreview('${item.id}')" title="Click to watch '${escapeHtml(item.title)}' preview in player">
                 <div class="item-left">
-                    <span class="item-badge-index">${index + 1}</span>
+                    <div class="item-play-thumbnail" title="Click to watch preview">
+                        <span class="play-icon" style="font-size: 14px;">▶</span>
+                        <span class="item-badge-index">${index + 1}</span>
+                    </div>
                     <div class="item-info">
                         <span class="item-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</span>
                         <div class="item-meta-row">
                             <span>⏱️ Scheduled: ${timeFormatted}</span>
+                            <span>•</span>
+                            <span class="meta-preview-hint">
+                                <span style="font-size: 13px;">📺</span> Watch Preview
+                            </span>
                             <span>•</span>
                             ${hasIg ? '<span class="meta-chip ig">📸 Instagram</span>' : ''}
                             ${hasYt ? '<span class="meta-chip yt">▶️ YouTube</span>' : ''}
                         </div>
                     </div>
                 </div>
-                <div class="item-actions">
+                <div class="item-actions" onclick="event.stopPropagation()">
+                    <button class="btn-item-action btn-preview-watch" onclick="openVideoPreview('${item.id}')" title="Preview video in web player">
+                        <span style="font-size: 14px;">▶</span>
+                        <span>Watch</span>
+                    </button>
                     <button class="btn-item-action btn-upload-now" onclick="uploadQueueItemNow('${item.id}')" title="Publish this reel immediately">
-                        <span class="material-symbols-outlined" style="font-size: 16px;">bolt</span>
+                        <span style="font-size: 14px;">⚡</span>
                         <span>Publish Now</span>
                     </button>
-                    <button class="btn-icon-only" onclick="cancelQueueItem('${item.id}')" title="Cancel this queued reel">
-                        <span class="material-symbols-outlined" style="font-size: 18px;">close</span>
+                    <button class="btn-item-action btn-remove-queue" onclick="removeQueueItem('${item.id}', '${escapeHtml(item.title)}')" title="Remove this reel from queue">
+                        <span style="font-size: 13px;">🗑️</span>
+                        <span>Remove</span>
                     </button>
                 </div>
             </div>
@@ -275,6 +325,8 @@ async function fetchRecentlyPublished() {
         const res = await fetch(`${API_BASE}/api/recently-published`);
         if (!res.ok) return;
         const data = await res.json();
+
+        trackItems(data.items || []);
 
         const items = data.items || [];
         const chipElem = document.getElementById('recentCountChip');
@@ -308,25 +360,45 @@ function renderRecentList(items) {
 
         const igLink = item.instagram_permalink || (item.receipts?.instagram?.permalink);
         const ytLink = item.youtube_shorts_url || (item.receipts?.youtube?.shorts_url) || (item.youtube_video_id ? `https://youtube.com/shorts/${item.youtube_video_id}` : null);
+        const platforms = item.platforms || ['instagram', 'youtube'];
+        const hasIgTarget = platforms.includes('instagram') || platforms.includes('both');
+        const igError = item.errors?.instagram || '';
 
         return `
-            <div class="md3-item-row">
+            <div class="md3-item-row" onclick="openVideoPreview('${item.id}')" title="Click to watch '${escapeHtml(item.title)}' in player">
                 <div class="item-left">
-                    <span class="item-badge-index" style="background: rgba(245, 158, 11, 0.15); color: #f59e0b;">${index + 1}</span>
+                    <div class="item-play-thumbnail" title="Click to watch">
+                        <span class="material-symbols-outlined play-icon">play_arrow</span>
+                        <span class="item-badge-index" style="background: rgba(245, 158, 11, 0.2); color: #f59e0b;">${index + 1}</span>
+                    </div>
                     <div class="item-info">
                         <span class="item-title" title="${escapeHtml(item.title)}">${escapeHtml(item.title)}</span>
                         <div class="item-meta-row">
                             <span>✨ Published ${timeAgo}</span>
+                            <span>•</span>
+                            <span class="meta-preview-hint">
+                                <span class="material-symbols-outlined" style="font-size: 13px;">smart_display</span> Watch
+                            </span>
+                            ${igError ? `<span>•</span><span style="color: #f87171; font-size: 11px;">⚠️ IG: ${escapeHtml(igError.slice(0, 45))}...</span>` : ''}
                         </div>
                     </div>
                 </div>
-                <div class="item-actions">
+                <div class="item-actions" onclick="event.stopPropagation()">
+                    <button class="btn-item-action btn-preview-watch" onclick="openVideoPreview('${item.id}')" title="Watch reel in web player">
+                        <span class="material-symbols-outlined" style="font-size: 16px;">play_circle</span>
+                        <span>Watch</span>
+                    </button>
                     ${igLink ? `
                         <a href="${igLink}" target="_blank" class="btn-item-action btn-link-ig" title="View reel on Instagram">
                             <span class="material-symbols-outlined" style="font-size: 16px;">photo_camera</span>
                             <span>Instagram</span>
                         </a>
-                    ` : ''}
+                    ` : (hasIgTarget ? `
+                        <button class="btn-item-action btn-error-ig" onclick="retryInstagram('${item.id}')" title="${escapeHtml(igError || 'Instagram upload failed')} (Click to retry now)">
+                            <span class="material-symbols-outlined" style="font-size: 16px; color: #f87171;">warning</span>
+                            <span style="color: #f87171;">Retry IG</span>
+                        </button>
+                    ` : '')}
                     ${ytLink ? `
                         <a href="${ytLink}" target="_blank" class="btn-item-action btn-link-yt" title="View short on YouTube">
                             <span class="material-symbols-outlined" style="font-size: 16px;">smart_display</span>
@@ -340,7 +412,180 @@ function renderRecentList(items) {
 }
 
 /**
- * Fetch Daily Quota
+ * Open Video Preview Modal (Watch On Web)
+ */
+function openVideoPreview(itemId) {
+    const item = allKnownItems.get(itemId) || (queueItems || []).find(i => i.id === itemId);
+    if (!item) {
+        showSnackbar('Reel item details not found', 'error');
+        return;
+    }
+
+    currentPreviewItem = item;
+
+    const modalBackdrop = document.getElementById('videoModalBackdrop');
+    const modalTitle = document.getElementById('modalVideoTitle');
+    const modalSubtitle = document.getElementById('modalVideoSubtitle');
+    const videoPlayer = document.getElementById('modalVideoPlayer');
+    const videoSource = document.getElementById('modalVideoSource');
+    const schedulePill = document.getElementById('modalScheduleTime');
+    const hookBox = document.getElementById('modalHookText');
+    const captionBox = document.getElementById('modalCaptionText');
+    const publishBtn = document.getElementById('modalBtnPublishNow');
+    const downloadBtn = document.getElementById('modalBtnDownload');
+    const chipIg = document.getElementById('modalChipIg');
+    const chipYt = document.getElementById('modalChipYt');
+
+    if (!modalBackdrop || !videoPlayer) return;
+
+    // Set title and subtitle
+    if (modalTitle) modalTitle.innerText = item.title || 'Untitled Reel';
+    
+    const isScheduled = item.status === 'scheduled' || item.status === 'pending';
+    const isPublished = item.status === 'published';
+    
+    if (modalSubtitle) {
+        if (isScheduled && item.scheduled_time) {
+            modalSubtitle.innerText = `Scheduled: ${new Date(item.scheduled_time).toLocaleString()} · 1080x1920 (9:16 Shorts/Reels)`;
+        } else if (isPublished && item.published_at) {
+            modalSubtitle.innerText = `Published: ${new Date(item.published_at).toLocaleString()} · Live on Social Channels`;
+        } else {
+            modalSubtitle.innerText = `Status: ${item.status || 'Active'} · 1080x1920 (9:16 Shorts/Reels)`;
+        }
+    }
+
+    // Set status pill
+    if (schedulePill) {
+        if (isScheduled) {
+            schedulePill.innerText = `Scheduled Drop: ${item.scheduled_time ? new Date(item.scheduled_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Paced Next'}`;
+        } else if (isPublished) {
+            schedulePill.innerText = `Live Published Drop`;
+        } else {
+            schedulePill.innerText = `Status: ${item.status || 'Queued'}`;
+        }
+    }
+
+    // Set platform chips visibility
+    const platforms = item.platforms || ['instagram', 'youtube'];
+    if (chipIg) chipIg.style.display = platforms.includes('instagram') ? 'inline-flex' : 'none';
+    if (chipYt) chipYt.style.display = platforms.includes('youtube') ? 'inline-flex' : 'none';
+
+    // Set Hook
+    const igCap = item.instagram_meta?.caption || '';
+    const ytDesc = item.youtube_meta?.description || '';
+    const firstLine = igCap.split('\n')[0] || ytDesc.split('\n')[0] || item.title;
+    if (hookBox) hookBox.innerText = `"${firstLine}"`;
+
+    // Set Caption
+    const fullCaption = igCap || ytDesc || 'Autonomous metadata generated for Instagram & YouTube.';
+    if (captionBox) captionBox.innerText = fullCaption;
+
+    // Set Video Stream Source
+    const videoUrl = item.filename 
+        ? `${API_BASE}/output/${encodeURIComponent(item.filename)}`
+        : `${API_BASE}/api/video/stream?id=${encodeURIComponent(item.id)}`;
+
+    videoSource.src = videoUrl;
+    videoPlayer.load();
+    const playPromise = videoPlayer.play();
+    if (playPromise !== undefined) {
+        playPromise.catch(err => {
+            console.log('Autoplay waiting for user gesture:', err);
+        });
+    }
+
+    // Download button
+    if (downloadBtn) {
+        downloadBtn.href = videoUrl;
+        downloadBtn.download = item.filename || `${item.id}.mp4`;
+    }
+
+    // Publish button state
+    if (publishBtn) {
+        if (isPublished) {
+            publishBtn.style.display = 'none';
+        } else {
+            publishBtn.style.display = 'inline-flex';
+        }
+    }
+
+    // Show modal
+    modalBackdrop.classList.add('active');
+    document.body.style.overflow = 'hidden';
+}
+
+/**
+ * Close Video Preview Modal
+ */
+function closeVideoModal(event) {
+    if (event && event.target && event.target.id !== 'videoModalBackdrop' && !event.target.closest('.md3-btn-icon-close') && !event.target.closest('.md3-btn-text-sm')) {
+        return;
+    }
+
+    const modalBackdrop = document.getElementById('videoModalBackdrop');
+    const videoPlayer = document.getElementById('modalVideoPlayer');
+    const videoSource = document.getElementById('modalVideoSource');
+
+    if (videoPlayer) {
+        videoPlayer.pause();
+        if (videoSource) videoSource.src = '';
+    }
+
+    if (modalBackdrop) {
+        modalBackdrop.classList.remove('active');
+    }
+
+    document.body.style.overflow = '';
+    currentPreviewItem = null;
+}
+
+/**
+ * Modal Publish Current Reel Action
+ */
+async function modalPublishCurrentReel() {
+    if (!currentPreviewItem || !currentPreviewItem.id) return;
+    const itm = currentPreviewItem;
+    closeVideoModal();
+    await uploadQueueItemNow(itm.id);
+}
+
+/**
+ * Modal Discard / Remove Current Reel Action
+ */
+async function modalRemoveCurrentReel() {
+    if (!currentPreviewItem || !currentPreviewItem.id) return;
+    const itm = currentPreviewItem;
+    closeVideoModal();
+    await removeQueueItem(itm.id, itm.title);
+}
+
+/**
+ * Keyboard shortcuts for preview modal
+ */
+window.addEventListener('keydown', (e) => {
+    const modalBackdrop = document.getElementById('videoModalBackdrop');
+    if (!modalBackdrop || !modalBackdrop.classList.contains('active')) return;
+
+    if (e.key === 'Escape') {
+        closeVideoModal();
+    } else if (e.key === ' ' && document.activeElement && !['input', 'textarea', 'button'].includes(document.activeElement.tagName.toLowerCase())) {
+        e.preventDefault();
+        const videoPlayer = document.getElementById('modalVideoPlayer');
+        if (videoPlayer) {
+            if (videoPlayer.paused) videoPlayer.play();
+            else videoPlayer.pause();
+        }
+    }
+});
+
+// Global quota state
+let currentQuota = {
+    auto_publish_stopped: false,
+    remaining_manual: 20
+};
+
+/**
+ * Fetch Daily Quota & Cadence Status
  */
 async function fetchQuota() {
     try {
@@ -348,21 +593,90 @@ async function fetchQuota() {
         if (!res.ok) return;
         const data = await res.json();
         const q = data.quota || {};
+        currentQuota = q;
 
-        const published = q.generated_today || 0;
-        const limit = q.daily_limit || 50;
-        const remaining = q.remaining_today !== undefined ? q.remaining_today : (limit - published);
-        const percent = Math.min(100, Math.round((published / limit) * 100));
+        const autoPublished = q.auto_published_today !== undefined ? q.auto_published_today : (q.generated_today || 0);
+        const manualPublished = q.manual_published_today || 0;
+        const autoLimit = q.daily_limit || 10;
+        const manualLimit = q.manual_limit || 5;
+        const remainingAuto = q.remaining_today !== undefined ? q.remaining_today : (autoLimit - autoPublished);
+        const remainingManual = q.remaining_manual !== undefined ? q.remaining_manual : 5;
+        const isStopped = !!q.auto_publish_stopped;
+        const percent = Math.min(100, Math.round((autoPublished / autoLimit) * 100));
 
+        // Metric 1: 10 Daily Reels Target
         const numElem = document.getElementById('quotaPublishedNumber');
         const barElem = document.getElementById('quotaProgressBar');
         const capElem = document.getElementById('quotaCaption');
+        const manualBadge = document.getElementById('manualOverrideBadge');
 
-        if (numElem) numElem.innerText = published;
+        if (numElem) numElem.innerText = autoPublished;
         if (barElem) barElem.style.width = `${percent}%`;
-        if (capElem) capElem.innerText = `${remaining} reels remaining for today's quota`;
+        if (capElem) {
+            capElem.innerText = `${remainingAuto} daily reels remaining for today`;
+        }
+        if (manualBadge) {
+            manualBadge.innerText = `Manual Override: ${manualPublished} / ${manualLimit} Pushed`;
+        }
+
+        // Hero Button Sublabel (Remaining manual pushes)
+        const subLabel = document.getElementById('btnPublishQuota');
+        if (subLabel) {
+            subLabel.innerText = `${remainingManual} Manual Pushes Left`;
+        }
+
+        // Hero Auto-Cadence Status Badge & Alert Banner
+        const heroBadge = document.getElementById('heroStatusBadge');
+        const heroPulse = document.getElementById('heroPulseIndicator');
+        const statusText = document.getElementById('autonomousStatusText');
+        const alertBanner = document.getElementById('overrideAlertBanner');
+        const alertText = document.getElementById('overrideAlertText');
+
+        if (isStopped) {
+            if (heroBadge) heroBadge.className = 'md3-status-badge stopped';
+            if (heroPulse) heroPulse.className = 'pulse-indicator stopped';
+            if (statusText) statusText.innerText = 'Auto-Publish Paused for Today · 1-Click Override Active';
+            if (alertBanner) alertBanner.style.display = 'flex';
+            if (alertText) {
+                alertText.innerText = `Auto-publish stopped for today. Manual override: ${remainingManual} of ${manualLimit} reels left.`;
+            }
+        } else {
+            if (heroBadge) heroBadge.className = 'md3-status-badge';
+            if (heroPulse) heroPulse.className = 'pulse-indicator';
+            if (statusText) statusText.innerText = '5-Hour Publishing Drops · Continuous Pre-Rendering Active';
+            if (alertBanner) alertBanner.style.display = 'none';
+        }
+
+        updateCountdownDisplay();
     } catch (err) {
         console.warn('Error fetching quota:', err);
+    }
+}
+
+/**
+ * 1-Click Action: Resume Auto-Publish Today
+ */
+async function triggerResumeAuto() {
+    const btn = document.getElementById('btnResumeAuto');
+    if (btn) btn.disabled = true;
+    try {
+        showSnackbar('▶️ Resuming background 5-hour auto-publishing...', 'info');
+        const res = await fetch(`${API_BASE}/api/action/resume-auto`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({})
+        });
+        const data = await res.json();
+        if (data.success) {
+            showSnackbar('✅ Auto-publishing resumed successfully!', 'success');
+            await fetchQuota();
+        } else {
+            showSnackbar(`⚠️ Could not resume: ${data.error || 'Failed'}`, 'error');
+        }
+    } catch (err) {
+        showSnackbar(`❌ Error: ${err.message}`, 'error');
+    } finally {
+        if (btn) btn.disabled = false;
     }
 }
 
@@ -391,12 +705,77 @@ async function fetchStatus() {
         if (!res.ok) return;
         const data = await res.json();
 
-        if (data.account && data.account.username) {
-            const igHandle = document.getElementById('igHandle');
-            if (igHandle) igHandle.innerText = `@${data.account.username}`;
+        const igHandle = document.getElementById('igHandle');
+        const igDot = document.getElementById('igStatusDot');
+        const chipIg = document.getElementById('chipInstagram');
+
+        if (data.authenticated) {
+            if (igHandle) igHandle.innerText = `@${data.account?.username || 'sun_27417'}`;
+            if (igDot) igDot.className = 'chip-status-dot online';
+            if (chipIg) chipIg.title = 'Meta Instagram Graph API — Connected';
+        } else {
+            const errReason = data.error || 'Blocked by Meta';
+            if (igHandle) igHandle.innerText = `@${data.account?.username || 'sun_27417'} (Meta Blocked)`;
+            if (igDot) igDot.className = 'chip-status-dot offline';
+            if (chipIg) {
+                chipIg.title = `Instagram API Blocked: ${errReason} — Click to update access token`;
+                chipIg.style.cursor = 'pointer';
+                chipIg.onclick = promptUpdateMetaToken;
+            }
         }
     } catch (err) {
         console.warn('Error fetching status:', err);
+    }
+}
+
+/**
+ * 1-Click Retry Instagram Publication for a Specific Reel
+ */
+async function retryInstagram(itemId) {
+    if (!itemId) return;
+    try {
+        showSnackbar('📸 Retrying Instagram Reels publication...', 'info');
+        const res = await fetch(`${API_BASE}/api/action/retry-instagram`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: itemId })
+        });
+        const data = await res.json();
+        if (data.success) {
+            showSnackbar('🎉 Instagram Reel published successfully!', 'success');
+            await fetchRecentlyPublished();
+        } else {
+            showSnackbar(`❌ Instagram publish error: ${data.error || 'Failed'}`, 'error');
+        }
+    } catch (err) {
+        showSnackbar(`❌ Network error: ${err.message}`, 'error');
+    }
+}
+
+/**
+ * Update Meta Access Token Dialog
+ */
+async function promptUpdateMetaToken() {
+    const token = prompt('Enter your fresh Meta Long-Lived Access Token (or Page Access Token):');
+    if (!token || !token.trim()) return;
+
+    try {
+        showSnackbar('🔑 Updating and verifying Meta access token...', 'info');
+        const res = await fetch(`${API_BASE}/api/instagram/update-token`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token: token.trim() })
+        });
+        const data = await res.json();
+        if (data.authenticated) {
+            showSnackbar('✅ Meta access token verified & connected to Instagram!', 'success');
+            await fetchStatus();
+        } else {
+            showSnackbar(`⚠️ Meta token rejected: ${data.error || 'Invalid token'}`, 'error');
+            await fetchStatus();
+        }
+    } catch (err) {
+        showSnackbar(`❌ Error: ${err.message}`, 'error');
     }
 }
 
@@ -472,6 +851,11 @@ function updateCountdownDisplay() {
     const countdownElem = document.getElementById('nextDropCountdown');
     if (!countdownElem) return;
 
+    if (currentQuota && currentQuota.auto_publish_stopped) {
+        countdownElem.innerText = 'Paused for today (Manual override active)';
+        return;
+    }
+
     if (!nextScheduledTime) {
         countdownElem.innerText = 'Standby (Ready for 1-Click)';
         return;
@@ -534,6 +918,101 @@ function formatTimeAgo(date) {
 }
 
 /**
+ * 2026 Character Universe & Episodic Continuity Controller
+ */
+async function fetchUniverseStatus() {
+    try {
+        const res = await fetch(`${API_BASE}/api/universe/status`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.success || !data.active) return;
+
+        const active = data.active;
+        const catBadge = document.getElementById('universeCategoryBadge');
+        const epPill = document.getElementById('universeEpisodePill');
+        const titleElem = document.getElementById('universeTitle');
+        const descElem = document.getElementById('universeDescription');
+        const castContainer = document.getElementById('universeCastChips');
+
+        if (catBadge) catBadge.innerText = (active.category || 'Knowledge Domain').replace('_', ' ').toUpperCase();
+        if (epPill) epPill.innerText = `Module ${active.current_season || 1} · Topic ${active.current_episode || 1}`;
+        if (titleElem) titleElem.innerText = active.title || 'Knowledge Domain';
+        if (descElem) descElem.innerText = active.description || '';
+
+        // Update active tab button
+        document.querySelectorAll('.universe-tab').forEach(tab => {
+            if (tab.getAttribute('onclick') && tab.getAttribute('onclick').includes(active.universe_id)) {
+                tab.classList.add('active');
+            } else {
+                tab.classList.remove('active');
+            }
+        });
+
+        // Render cast chips
+        if (castContainer && active.cast && active.cast.length > 0) {
+            const emojiMap = {
+                'Orange Tabby Kitten': '🐱',
+                'Glowing Firefly': '✨',
+                'Warm Porch Sanctuary': '🏡',
+                'Cute Animals': '🐾',
+                'Kernel Architecture': '⚡',
+                'Virtual Topology': '🔄',
+                'I/O Multiplexing': '🚀',
+                'Probabilistic Sets': '🛡️',
+                'Silicon Logic': '💻',
+                'Memory Hierarchy': '🧱',
+                'MMU Silicon': '🗺️',
+                'CPU Micro-Op Scheduler': '⚙️',
+                'Complexity Analysis': '📈',
+                'LIFO Architecture': '📚',
+                'Memory Management': '💾',
+                'Compiler Passes': '🛠️',
+                'Mantle Mineral': '💎',
+                'Ionized Gas': '⚡',
+                'Quantum Optics': '🔬',
+                'Cosmic Structure': '🌌',
+                'Volcanic Material': '🌋',
+                'Self-Healing Chemical Matrix': '🧪',
+                'Precision Mechanics': '⚙️'
+            };
+            castContainer.innerHTML = active.cast.map(c => {
+                const emoji = emojiMap[c.species] || '⚡';
+                return `
+                    <div class="cast-chip" title="${escapeHtml(c.traits || '')}">
+                        <span class="cast-emoji">${emoji}</span>
+                        <div class="cast-details">
+                            <span class="cast-name">${escapeHtml(c.name)}</span>
+                            <span class="cast-role">${escapeHtml(c.species)}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+    } catch (err) {
+        console.warn('Error fetching universe status:', err);
+    }
+}
+
+async function selectUniverse(universeId) {
+    try {
+        showSnackbar(`Switching domain...`, 'info');
+        const res = await fetch(`${API_BASE}/api/universe/set-active`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ universe_id: universeId })
+        });
+        const data = await res.json();
+        if (data.success) {
+            showSnackbar(`Domain active: ${data.active.title}`, 'success');
+            await fetchUniverseStatus();
+            await fetchIdeaBuffer();
+        }
+    } catch (err) {
+        showSnackbar('Failed to switch domain: ' + err.message, 'error');
+    }
+}
+
+/**
  * Utility: HTML Escape
  */
 function escapeHtml(str) {
@@ -544,4 +1023,164 @@ function escapeHtml(str) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#039;');
+}
+
+/**
+ * Google Gemini Video Studio Functions
+ */
+async function fetchGeminiStatus() {
+    try {
+        const res = await fetch(`${API_BASE}/api/gemini/status`);
+        const data = await res.json();
+        if (data.success && data.gemini) {
+            const gem = data.gemini;
+            const badge = document.getElementById('geminiStatusBadge');
+            const keyText = document.getElementById('geminiKeyStatusText');
+            if (badge) {
+                if (gem.has_api_key) {
+                    badge.innerText = `Active · ${gem.model}`;
+                    badge.style.background = 'rgba(56, 189, 248, 0.2)';
+                    badge.style.color = '#38bdf8';
+                } else {
+                    badge.innerText = 'Simulation Mode';
+                    badge.style.background = 'rgba(250, 204, 21, 0.15)';
+                    badge.style.color = '#facc15';
+                }
+            }
+            if (keyText) {
+                if (gem.has_api_key) {
+                    keyText.innerText = `🔑 API Key: Configured (${gem.masked_key || 'active'}) · Default: ${gem.model}`;
+                } else {
+                    keyText.innerText = `🔑 API Key: Not set (running local simulation mode)`;
+                }
+            }
+        }
+    } catch (err) {
+        console.warn('Failed to fetch Gemini status:', err);
+    }
+}
+
+async function triggerGeminiGenerate(publish = true) {
+    const input = document.getElementById('geminiPromptInput');
+    const modelSelect = document.getElementById('geminiModelSelect');
+    const durationSelect = document.getElementById('geminiDurationSelect');
+    const targetIg = document.getElementById('geminiTargetIg');
+    const targetYt = document.getElementById('geminiTargetYt');
+    const publishNow = document.getElementById('geminiPublishNow');
+
+    const btnDraft = document.getElementById('btnGeminiDraftOnly');
+    const btnPub = document.getElementById('btnGeminiGeneratePublish');
+
+    const prompt = (input ? input.value : '').trim();
+    if (!prompt) {
+        showSnackbar('Please enter a generative prompt description for Gemini video generation', 'error');
+        return;
+    }
+
+    let target = 'both';
+    if (targetIg && targetYt) {
+        if (targetIg.checked && targetYt.checked) target = 'both';
+        else if (targetIg.checked) target = 'instagram';
+        else if (targetYt.checked) target = 'youtube';
+        else target = 'queue';
+    }
+
+    const payload = {
+        prompt: prompt,
+        model: modelSelect ? modelSelect.value : 'veo-2.0-generate-001',
+        duration: durationSelect ? parseInt(durationSelect.value) : 5,
+        target: target,
+        now: publishNow ? publishNow.checked : false,
+        dry_run: false
+    };
+
+    if (btnDraft) btnDraft.disabled = true;
+    if (btnPub) btnPub.disabled = true;
+
+    try {
+        if (publish) {
+            showSnackbar('🚀 Submitting to Google Gemini... Generating video, will download to local disk & publish...', 'info');
+            const res = await fetch(`${API_BASE}/api/gemini/generate-and-publish`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (data.success) {
+                const msg = data.queued 
+                    ? '🎉 Gemini video downloaded locally & enqueued for publication!' 
+                    : '🎉 Gemini video downloaded locally & published live!';
+                showSnackbar(msg, 'success');
+                if (input) input.value = '';
+                await fetchPublishingQueue();
+                await fetchRecentlyPublished();
+                await fetchQuota();
+
+                // Open video preview modal
+                if (data.video_url) {
+                    openVideoModal({
+                        id: (data.queue_entry && data.queue_entry.id) || 'gemini_preview',
+                        title: prompt,
+                        video_url: data.video_url,
+                        platforms: [target],
+                        scheduled_time: (data.queue_entry && data.queue_entry.scheduled_time) || 'Local Master'
+                    });
+                }
+            } else {
+                showSnackbar(`⚠️ Gemini Generation Error: ${data.error || 'Failed'}`, 'error');
+            }
+        } else {
+            showSnackbar('💾 Submitting to Google Gemini... Video will download directly to local storage...', 'info');
+            const res = await fetch(`${API_BASE}/api/gemini/generate`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            if (data.success) {
+                showSnackbar(`✅ Master video saved locally: ${data.filename}`, 'success');
+                if (input) input.value = '';
+                await fetchQuota();
+                if (data.video_url) {
+                    openVideoModal({
+                        id: 'gemini_local',
+                        title: prompt,
+                        video_url: data.video_url,
+                        platforms: ['local'],
+                        scheduled_time: 'Stored locally in output/'
+                    });
+                }
+            } else {
+                showSnackbar(`⚠️ Gemini Generation Error: ${data.error || 'Failed'}`, 'error');
+            }
+        }
+    } catch (err) {
+        showSnackbar(`❌ Error: ${err.message}`, 'error');
+    } finally {
+        if (btnDraft) btnDraft.disabled = false;
+        if (btnPub) btnPub.disabled = false;
+    }
+}
+
+async function promptUpdateGeminiKey() {
+    const key = prompt("Enter your Google Gemini API Key (or leave empty to cancel):");
+    if (!key || !key.trim()) return;
+
+    try {
+        showSnackbar("Saving Gemini API Key...", "info");
+        const res = await fetch(`${API_BASE}/api/gemini/update-key`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ api_key: key.trim() })
+        });
+        const data = await res.json();
+        if (data.success) {
+            showSnackbar("✅ Gemini API Key saved to .env!", "success");
+            await fetchGeminiStatus();
+        } else {
+            showSnackbar(`⚠️ Error: ${data.error}`, "error");
+        }
+    } catch (err) {
+        showSnackbar(`❌ Error: ${err.message}`, "error");
+    }
 }

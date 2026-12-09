@@ -92,7 +92,7 @@ INSERT INTO site_settings (setting_key, setting_value) VALUES
   ('skills', 'Python, C++, TypeScript, Machine learning, Cloudflare Workers, D1 / SQLite, React, Leaflet'),
   ('curiosities', 'Machine learning, Cloud architecture, Useful interfaces'),
   ('contact_email', 'surajdhere8300@gmail.com'),
-  ('contact_coordinate', '21.1458° N / 79.0882° E');
+  ('contact_coordinate', '21.1498° N / 79.0806° E');
 
 -- Inquiries / Contact Messages Table
 DROP TABLE IF EXISTS inquiries;

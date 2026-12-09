@@ -28,7 +28,7 @@ function extractId(pathname: string, base: string): string | null {
   return /^\d+$/.test(id) ? id : null;
 }
 
-export async function handleRequest(request: Request, env: Env): Promise<Response> {
+export async function handleRequest(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const { pathname } = url;
   const method = request.method;
@@ -54,7 +54,7 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
   }
 
   if (pathname === '/api/settings') {
-    if (method === 'GET') return getSiteSettings(env);
+    if (method === 'GET') return getSiteSettings(env, request);
     if (method === 'PUT') return updateSiteSettings(request, env);
   }
 
@@ -96,7 +96,7 @@ export async function handleRequest(request: Request, env: Env): Promise<Respons
 
   // --- INQUIRIES / CONTACT ---
   if (pathname === '/api/contact' && method === 'POST') {
-    return submitContactMessage(request, env);
+    return submitContactMessage(request, env, ctx);
   }
   if (pathname === '/api/inquiries' && method === 'GET') {
     return getInquiries(request, env);

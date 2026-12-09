@@ -50,8 +50,8 @@ export const DEFAULT_SITE_SETTINGS = {
   about_detail: 'I’m a software engineer and AI developer based in Nagpur. My work moves between machine learning, backend architecture, and interfaces people can actually use. I care about clear trade-offs, resilient foundations, and shipping work that keeps improving.',
   skills: 'Python, C++, TypeScript, Machine learning, Cloudflare Workers, D1 / SQLite, React, Leaflet',
   curiosities: 'Machine learning, Cloud architecture, Useful interfaces',
-  contact_email: 'surajdhere8300@gmail.com',
-  contact_coordinate: '21.1458° N / 79.0882° E',
+  contact_email: '',
+  contact_coordinate: '21.1498° N / 79.0806° E',
 };
 
 const SITE_SETTING_LIMITS: Record<keyof typeof DEFAULT_SITE_SETTINGS, number> = {
@@ -67,7 +67,7 @@ const SITE_SETTING_LIMITS: Record<keyof typeof DEFAULT_SITE_SETTINGS, number> = 
   contact_coordinate: 80,
 };
 
-export async function getSiteSettings(env: Env): Promise<Response> {
+export async function getSiteSettings(env: Env, request?: Request): Promise<Response> {
   try {
     const { results } = await env.SUNDB.prepare(
       'SELECT setting_key, setting_value FROM site_settings'
@@ -78,6 +78,12 @@ export async function getSiteSettings(env: Env): Promise<Response> {
       if (Object.hasOwn(settings, row.setting_key)) {
         settings[row.setting_key as keyof typeof settings] = row.setting_value;
       }
+    }
+
+    // Never expose contact_email publicly; only return it to authenticated admin requests
+    if (!request || !checkAuth(request, env)) {
+      const { contact_email: _hidden, ...publicSettings } = settings;
+      return json(publicSettings);
     }
 
     return json(settings);
@@ -396,7 +402,11 @@ async function ensureInquiriesTable(env: Env): Promise<void> {
   }
 }
 
-export async function submitContactMessage(request: Request, env: Env): Promise<Response> {
+export async function submitContactMessage(
+  request: Request,
+  env: Env,
+  ctx?: ExecutionContext
+): Promise<Response> {
   try {
     await ensureInquiriesTable(env);
 
@@ -462,14 +472,24 @@ export async function submitContactMessage(request: Request, env: Env): Promise<
       )
       .run();
 
-    const recipientEmail = 'surajdhere8300@gmail.com';
+    // Resolve destination Gmail privately on the server (secret first, then D1 setting)
+    let recipientEmail = String((env as any).CONTACT_EMAIL || '').trim();
+    if (!recipientEmail) {
+      const row = await env.SUNDB.prepare(
+        "SELECT setting_value FROM site_settings WHERE setting_key = 'contact_email'"
+      ).first<{ setting_value: string }>().catch(() => null);
+      recipientEmail = String(row?.setting_value || '').trim();
+    }
+
     const emailPromises: Promise<any>[] = [];
 
-    if ((env as any).RESEND_API_KEY) {
+    if ((env as any).RESEND_API_KEY && recipientEmail) {
       const resendAttachments = attachmentData && attachmentName ? [{
         filename: attachmentName,
         content: attachmentData.includes(',') ? attachmentData.split(',')[1] : attachmentData,
       }] : undefined;
+
+      const fromAddress = String((env as any).RESEND_FROM || 'Project Sun <onboarding@resend.dev>').trim();
 
       emailPromises.push(
         fetch('https://api.resend.com/emails', {
@@ -479,13 +499,14 @@ export async function submitContactMessage(request: Request, env: Env): Promise<
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            from: 'portfolio@shinelikesun.workers.dev',
+            from: fromAddress,
             to: [recipientEmail],
             reply_to: email,
             subject: subject ? `[Project Sun] ${subject} from ${name}` : `New message from ${name} on Project Sun`,
             text: `Name: ${name}\nEmail: ${email}\n\nMessage:\n${message}\n\nAttachment: ${attachmentName || 'None'}`,
             attachments: resendAttachments,
           }),
+          signal: AbortSignal.timeout(4000),
         }).catch((err) => console.error('Resend dispatch error:', err))
       );
     } else if ((env as any).WEB3FORMS_KEY) {
@@ -500,12 +521,13 @@ export async function submitContactMessage(request: Request, env: Env): Promise<
             subject: subject || `New message from ${name} on Project Sun`,
             message,
           }),
+          signal: AbortSignal.timeout(4000),
         }).catch((err) => console.error('Web3Forms dispatch error:', err))
       );
-    } else {
-      // Zero-config email forward to Gmail via FormSubmit
+    } else if (recipientEmail) {
+      // Fallback email forward via FormSubmit (kept server-side so recipient email is never exposed)
       emailPromises.push(
-        fetch(`https://formsubmit.co/ajax/${recipientEmail}`, {
+        fetch(`https://formsubmit.co/ajax/${encodeURIComponent(recipientEmail)}`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -513,17 +535,24 @@ export async function submitContactMessage(request: Request, env: Env): Promise<
           },
           body: JSON.stringify({
             _subject: subject ? `[Project Sun] ${subject} from ${name}` : `New message from ${name} on Project Sun`,
+            _replyto: email,
             name,
             email,
             message,
             attachment: attachmentName ? `${attachmentName} (${(attachmentSize / 1024).toFixed(1)} KB)` : 'None',
           }),
+          signal: AbortSignal.timeout(4000),
         }).catch((err) => console.error('FormSubmit dispatch error:', err))
       );
     }
 
     if (emailPromises.length > 0) {
-      await Promise.allSettled(emailPromises);
+      const dispatch = Promise.allSettled(emailPromises);
+      if (ctx) {
+        ctx.waitUntil(dispatch);
+      } else {
+        await dispatch;
+      }
     }
 
     return json({

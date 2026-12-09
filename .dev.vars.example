@@ -1,3 +1,16 @@
 # Local development secrets for Cloudflare Workers (git-ignored)
 ADMIN_KEY=admin123
 
+# Private destination Gmail for contact form forwarding (never exposed publicly)
+CONTACT_EMAIL=your-email@gmail.com
+
+# Recommended: Resend API key for reliable Gmail forwarding with Reply-To & attachments
+# Get one free at https://resend.com (3,000 emails/month)
+RESEND_API_KEY=
+# Optional custom verified sender (defaults to: Project Sun <onboarding@resend.dev>)
+# RESEND_FROM=Project Sun <portfolio@yourdomain.com>
+
+# Alternative: Web3Forms access key
+# WEB3FORMS_KEY=
+
+
